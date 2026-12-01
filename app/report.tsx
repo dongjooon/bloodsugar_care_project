@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { type Login, call } from "@/lib/login";
 
 type Row = {
   value: number;
@@ -24,26 +24,25 @@ function addMonths(month: Date, n: number) {
   return new Date(month.getFullYear(), month.getMonth() + n, 1);
 }
 
-export default function Report() {
+export default function Report({ login }: { login: Login }) {
   const [month, setMonth] = useState(thisMonth);
   // 어느 달의 결과인지 함께 보관해서, 달을 바꾼 직후 이전 달 숫자가 보이지 않게 한다
   const [loaded, setLoaded] = useState<{ month: Date; rows?: Row[]; error?: string }>();
 
   useEffect(() => {
     let ignore = false;
-    supabase
-      .from("readings")
-      .select("value, meal, timing, measured_at")
-      .gte("measured_at", month.toISOString())
-      .lt("measured_at", addMonths(month, 1).toISOString())
-      .order("measured_at")
-      .then(({ data, error }) => {
-        if (!ignore) setLoaded({ month, rows: data ?? undefined, error: error?.message });
-      });
+    call<{ rows: Row[] }>("list_readings", login, {
+      p_from: month.toISOString(),
+      p_to: addMonths(month, 1).toISOString(),
+      p_limit: 2000,
+    }).then(({ data, error }) => {
+      // 최신순으로 오므로 날짜순으로 뒤집는다
+      if (!ignore) setLoaded({ month, rows: data?.rows.reverse(), error });
+    });
     return () => {
       ignore = true;
     };
-  }, [month]);
+  }, [login, month]);
 
   const current = loaded?.month === month ? loaded : undefined;
   const isThisMonth = month.getTime() === thisMonth().getTime();

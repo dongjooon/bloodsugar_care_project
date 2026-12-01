@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { type Login, call, setLogin } from "@/lib/login";
 
 const BEDTIME = "취침 전";
 const MEALS = ["아침", "점심", "저녁", BEDTIME] as const;
@@ -25,12 +25,9 @@ type Reading = {
   measured_at: string;
 };
 
-function fetchReadings() {
-  return supabase
-    .from("readings")
-    .select("id, value, meal, timing, measured_at")
-    .order("measured_at", { ascending: false })
-    .limit(30);
+// 최근 30건, 최신순
+function fetchReadings(login: Login) {
+  return call<{ rows: Reading[] }>("list_readings", login);
 }
 
 function formatDay(iso: string) {
@@ -54,7 +51,7 @@ function groupByDay(readings: Reading[]) {
   return days;
 }
 
-export default function Tracker() {
+export default function Tracker({ login }: { login: Login }) {
   const [readings, setReadings] = useState<Reading[]>([]);
   const [value, setValue] = useState("");
   const [meal, setMeal] = useState<string>(currentMeal);
@@ -63,34 +60,34 @@ export default function Tracker() {
   const [busy, setBusy] = useState(false);
 
   async function load() {
-    const { data, error } = await fetchReadings();
-    if (error) setMessage({ text: "기록을 불러오지 못했습니다.", error: true, detail: error.message });
-    else setReadings(data);
+    const { data, error } = await fetchReadings(login);
+    if (data) setReadings(data.rows);
+    else setMessage({ text: "기록을 불러오지 못했습니다.", error: true, detail: error });
   }
 
   useEffect(() => {
     let ignore = false;
-    fetchReadings().then(({ data, error }) => {
+    fetchReadings(login).then(({ data, error }) => {
       if (ignore) return;
-      if (error) setMessage({ text: "기록을 불러오지 못했습니다.", error: true, detail: error.message });
-      else setReadings(data);
+      if (data) setReadings(data.rows);
+      else setMessage({ text: "기록을 불러오지 못했습니다.", error: true, detail: error });
     });
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [login]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.from("readings").insert(
-      meal === BEDTIME
-        ? { value: Number(value), timing: BEDTIME }
-        : { value: Number(value), meal, timing },
-    );
+    const { error } = await call("add_reading", login, {
+      p_value: Number(value),
+      p_meal: meal === BEDTIME ? null : meal,
+      p_timing: meal === BEDTIME ? BEDTIME : timing,
+    });
     setBusy(false);
     if (error) {
-      setMessage({ text: "저장하지 못했습니다. 다시 눌러 주세요.", error: true, detail: error.message });
+      setMessage({ text: "저장하지 못했습니다. 다시 눌러 주세요.", error: true, detail: error });
       return;
     }
     setMessage({ text: `${value} 저장했습니다.` });
@@ -100,8 +97,8 @@ export default function Tracker() {
 
   async function remove(r: Reading) {
     if (!window.confirm(`${formatDay(r.measured_at)} ${formatTime(r.measured_at)} ${r.value} 기록을 지울까요?`)) return;
-    const { error } = await supabase.from("readings").delete().eq("id", r.id);
-    if (error) setMessage({ text: "지우지 못했습니다.", error: true, detail: error.message });
+    const { error } = await call("delete_reading", login, { p_id: r.id });
+    if (error) setMessage({ text: "지우지 못했습니다.", error: true, detail: error });
     else load();
   }
 
@@ -183,7 +180,7 @@ export default function Tracker() {
       </section>
 
       <p className="logout">
-        <button className="quiet" onClick={() => supabase.auth.signOut()}>
+        <button className="quiet" onClick={() => setLogin(null)}>
           로그아웃
         </button>
       </p>
