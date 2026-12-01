@@ -236,6 +236,10 @@ button:focus-visible,
   font-size: 22px;
 }
 
+.text-input.pin {
+  letter-spacing: 0.5em;
+}
+
 /* 알림 */
 
 .message {

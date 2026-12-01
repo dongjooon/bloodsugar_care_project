@@ -1,23 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { useState } from "react";
+import { useLogin } from "@/lib/login";
 import Login from "./login";
 import Report from "./report";
 import Tracker from "./tracker";
 
 export default function Home() {
-  // undefined: 확인 중, null: 로그아웃 상태
-  const [session, setSession] = useState<Session | null>();
+  const login = useLogin();
   const [tab, setTab] = useState<"log" | "report">("log");
 
-  useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  if (session === undefined) return null;
+  if (login === undefined) return null;
 
   return (
     <main>
@@ -27,7 +20,7 @@ export default function Home() {
           {new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" })}
         </span>
       </header>
-      {session ? (
+      {login ? (
         <>
           <nav className="tabs">
             <button aria-current={tab === "log" ? "page" : undefined} onClick={() => setTab("log")}>
@@ -43,7 +36,7 @@ export default function Home() {
               월간 리포트
             </button>
           </nav>
-          {tab === "log" ? <Tracker /> : <Report />}
+          {tab === "log" ? <Tracker login={login} /> : <Report login={login} />}
         </>
       ) : (
         <Login />
