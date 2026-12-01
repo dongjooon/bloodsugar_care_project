@@ -236,6 +236,21 @@ button:focus-visible,
   font-size: 22px;
 }
 
+/* 인슐린 단위 입력 */
+
+.dose {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dose .unit {
+  font-size: 21px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
 .text-input.pin {
   letter-spacing: 0.5em;
 }
@@ -315,17 +330,6 @@ button:focus-visible,
 
 /* 기록 목록 */
 
-.day {
-  margin: 20px 0 2px;
-  font-size: 17px;
-  font-weight: 500;
-  color: var(--ink-soft);
-}
-
-h2 + section > .day {
-  margin-top: 0;
-}
-
 .readings {
   margin: 0;
   padding: 0;
@@ -355,6 +359,12 @@ h2 + section > .day {
   grid-column: 1;
   font-size: 17px;
   color: var(--ink-soft);
+}
+
+.readings .insulin {
+  display: block;
+  font-weight: 600;
+  color: var(--accent);
 }
 
 .readings .num {
