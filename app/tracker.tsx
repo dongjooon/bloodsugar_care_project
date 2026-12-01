@@ -22,6 +22,7 @@ type Reading = {
   value: number;
   meal: string | null;
   timing: string;
+  insulin: number | null;
   measured_at: string;
 };
 
@@ -38,24 +39,12 @@ function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
 }
 
-// 최신순으로 정렬된 기록을 날짜별로 묶는다
-function groupByDay(readings: Reading[]) {
-  const today = formatDay(new Date().toISOString());
-  const days: { label: string; items: Reading[] }[] = [];
-  for (const r of readings) {
-    const day = formatDay(r.measured_at);
-    const label = day === today ? "오늘" : day;
-    if (days.at(-1)?.label === label) days.at(-1)!.items.push(r);
-    else days.push({ label, items: [r] });
-  }
-  return days;
-}
-
 export default function Tracker({ login }: { login: Login }) {
   const [readings, setReadings] = useState<Reading[]>([]);
   const [value, setValue] = useState("");
   const [meal, setMeal] = useState<string>(currentMeal);
   const [timing, setTiming] = useState<string>(TIMINGS[0]);
+  const [insulin, setInsulin] = useState("");
   const [message, setMessage] = useState<{ text: string; error?: boolean; detail?: string }>();
   const [busy, setBusy] = useState(false);
 
@@ -84,6 +73,7 @@ export default function Tracker({ login }: { login: Login }) {
       p_value: Number(value),
       p_meal: meal === BEDTIME ? null : meal,
       p_timing: meal === BEDTIME ? BEDTIME : timing,
+      p_insulin: insulin ? Number(insulin) : null,
     });
     setBusy(false);
     if (error) {
@@ -92,6 +82,7 @@ export default function Tracker({ login }: { login: Login }) {
     }
     setMessage({ text: `${value} 저장했습니다.` });
     setValue("");
+    setInsulin("");
     load();
   }
 
@@ -101,6 +92,10 @@ export default function Tracker({ login }: { login: Login }) {
     if (error) setMessage({ text: "지우지 못했습니다.", error: true, detail: error });
     else load();
   }
+
+  // 목록에는 오늘 기록만 보여 준다 (지난 기록은 월간 리포트에서)
+  const todayLabel = formatDay(new Date().toISOString());
+  const today = readings.filter((r) => formatDay(r.measured_at) === todayLabel);
 
   return (
     <>
@@ -139,6 +134,22 @@ export default function Tracker({ login }: { login: Login }) {
             ))}
           </div>
         )}
+        <label className="field-label" htmlFor="insulin">
+          인슐린 주사 (맞았을 때만)
+        </label>
+        <div className="dose">
+          <input
+            id="insulin"
+            className="text-input"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={100}
+            value={insulin}
+            onChange={(e) => setInsulin(e.target.value)}
+          />
+          <span className="unit">단위</span>
+        </div>
         <button className="primary" disabled={busy}>
           저장
         </button>
@@ -158,25 +169,23 @@ export default function Tracker({ login }: { login: Login }) {
       )}
 
       <section className="card">
-        <h2>기록</h2>
-        {readings.length === 0 && <p className="empty">아직 기록이 없습니다. 위에서 첫 수치를 저장해 보세요.</p>}
-        {groupByDay(readings).map((day) => (
-          <section key={day.label}>
-            <h3 className="day">{day.label}</h3>
-            <ul className="readings">
-              {day.items.map((r) => (
-                <li key={r.id}>
-                  <span className="tag">{r.meal ? `${r.meal} ${r.timing}` : r.timing}</span>
-                  <span className="time">{formatTime(r.measured_at)}</span>
-                  <span className="num">{r.value}</span>
-                  <button className="quiet" onClick={() => remove(r)}>
-                    삭제
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        <h2>오늘 기록</h2>
+        {today.length === 0 && <p className="empty">오늘은 아직 기록이 없습니다.</p>}
+        <ul className="readings">
+          {today.map((r) => (
+            <li key={r.id}>
+              <span className="tag">{r.meal ? `${r.meal} ${r.timing}` : r.timing}</span>
+              <span className="time">
+                {formatTime(r.measured_at)}
+                {r.insulin !== null && <b className="insulin">인슐린 {r.insulin}단위</b>}
+              </span>
+              <span className="num">{r.value}</span>
+              <button className="quiet" onClick={() => remove(r)}>
+                삭제
+              </button>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <p className="logout">

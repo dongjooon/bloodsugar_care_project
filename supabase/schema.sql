@@ -6,6 +6,7 @@ create table readings (
   value int not null check (value between 20 and 600), -- mg/dL
   meal text check (meal in ('아침', '점심', '저녁')), -- 취침 전이면 비워 둠
   timing text not null check (timing in ('식전', '식후', '취침 전')),
+  insulin int check (insulin between 1 and 100), -- 인슐린 주사 단위, 안 맞았으면 비워 둠
   measured_at timestamptz not null default now()
 );
 
@@ -98,7 +99,7 @@ begin
   return jsonb_build_object('status', 'ok', 'rows', coalesce((
     select jsonb_agg(to_jsonb(r) order by r.measured_at desc)
     from (
-      select id, value, meal, timing, measured_at
+      select id, value, meal, timing, insulin, measured_at
       from public.readings
       where (p_from is null or measured_at >= p_from)
         and (p_to is null or measured_at < p_to)
@@ -109,15 +110,22 @@ begin
 end
 $$;
 
-create function add_reading(p_name text, p_pin text, p_value int, p_meal text, p_timing text)
-returns jsonb
+create function add_reading(
+  p_name text,
+  p_pin text,
+  p_value int,
+  p_meal text,
+  p_timing text,
+  p_insulin int default null
+) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
 declare
   status text := public.login(p_name, p_pin);
 begin
   if status = 'ok' then
-    insert into public.readings (value, meal, timing) values (p_value, p_meal, p_timing);
+    insert into public.readings (value, meal, timing, insulin)
+    values (p_value, p_meal, p_timing, p_insulin);
   end if;
   return jsonb_build_object('status', status);
 end
@@ -139,11 +147,11 @@ $$;
 -- 앱(로그인 전 상태)에서 호출할 수 있는 것은 이 네 함수뿐입니다.
 revoke execute on function login(text, text) from public;
 revoke execute on function list_readings(text, text, timestamptz, timestamptz, int) from public;
-revoke execute on function add_reading(text, text, int, text, text) from public;
+revoke execute on function add_reading(text, text, int, text, text, int) from public;
 revoke execute on function delete_reading(text, text, bigint) from public;
 grant execute on function login(text, text) to anon, authenticated;
 grant execute on function list_readings(text, text, timestamptz, timestamptz, int) to anon, authenticated;
-grant execute on function add_reading(text, text, int, text, text) to anon, authenticated;
+grant execute on function add_reading(text, text, int, text, text, int) to anon, authenticated;
 grant execute on function delete_reading(text, text, bigint) to anon, authenticated;
 
 -- ── 여기를 고쳐서 실행하세요: 로그인할 이름과 숫자 4자리 PIN ──────────
