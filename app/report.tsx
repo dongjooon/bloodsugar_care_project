@@ -7,13 +7,12 @@ type Row = {
   value: number;
   meal: string | null;
   timing: string;
+  insulin: number | null;
   measured_at: string;
 };
 
-// 구분별 평균을 보여 주는 순서
+// 전체 기록 표의 칸 순서
 const SLOTS = ["아침 식전", "아침 식후", "점심 식전", "점심 식후", "저녁 식전", "저녁 식후", "취침 전", "식전", "식후"];
-
-const average = (values: number[]) => Math.round(values.reduce((a, b) => a + b, 0) / values.length);
 
 function thisMonth() {
   const now = new Date();
@@ -74,103 +73,60 @@ export default function Report({ login }: { login: Login }) {
   );
 }
 
+const slotOf = (r: Row) => (r.meal ? `${r.meal} ${r.timing}` : r.timing);
+
 function Summary({ month, rows }: { month: Date; rows: Row[] }) {
-  const values = rows.map((r) => r.value);
-
-  const bySlot = new Map<string, number[]>();
-  const byDay = new Map<number, number[]>();
+  // 날짜 → 구분 → 그날 그 구분의 기록들
+  const byDay = new Map<number, Map<string, Row[]>>();
   for (const r of rows) {
-    const slot = r.meal ? `${r.meal} ${r.timing}` : r.timing;
-    bySlot.set(slot, [...(bySlot.get(slot) ?? []), r.value]);
     const day = new Date(r.measured_at).getDate();
-    byDay.set(day, [...(byDay.get(day) ?? []), r.value]);
+    const slots = byDay.get(day) ?? new Map<string, Row[]>();
+    slots.set(slotOf(r), [...(slots.get(slotOf(r)) ?? []), r]);
+    byDay.set(day, slots);
   }
-  const daily = [...byDay].map(([day, v]) => ({ day, value: average(v) }));
+  const days = [...byDay.keys()];
+  const columns = SLOTS.filter((slot) => rows.some((r) => slotOf(r) === slot));
+
+  const weekday = (day: number) =>
+    new Date(month.getFullYear(), month.getMonth(), day).toLocaleDateString("ko-KR", { weekday: "short" });
 
   return (
-    <>
-      <section className="card">
-        <span className="field-label">한 달 평균</span>
-        <div className="amount readonly">
-          <output>{average(values)}</output>
-          <span className="unit">mg/dL</span>
-        </div>
-        <dl className="rows">
-          <div>
-            <dt>측정 횟수</dt>
-            <dd>{rows.length}회</dd>
-          </div>
-          <div>
-            <dt>가장 높은 값</dt>
-            <dd>{Math.max(...values)}</dd>
-          </div>
-          <div>
-            <dt>가장 낮은 값</dt>
-            <dd>{Math.min(...values)}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="card">
-        <h2>날짜별 평균</h2>
-        <MonthChart
-          daily={daily}
-          days={new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()}
-        />
-      </section>
-
-      <section className="card">
-        <h2>구분별 평균</h2>
-        <ul className="readings slots">
-          {SLOTS.filter((s) => bySlot.has(s)).map((s) => (
-            <li key={s}>
-              <span className="tag">{s}</span>
-              <span className="count">{bySlot.get(s)!.length}회</span>
-              <span className="num">{average(bySlot.get(s)!)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
-  );
-}
-
-// 가로축은 1일부터 말일까지, 점 하나가 하루 평균
-function MonthChart({ daily, days }: { daily: { day: number; value: number }[]; days: number }) {
-  const W = 520;
-  const H = 240;
-  const LEFT = 52;
-  const RIGHT = 28;
-  const TOP = 20;
-  const BASE = H - 36;
-  const values = daily.map((d) => d.value);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const x = (day: number) => LEFT + ((day - 1) * (W - LEFT - RIGHT)) / (days - 1);
-  const y = (value: number) => BASE - 12 - ((value - min) / span) * (BASE - 12 - TOP);
-  const ticks = [1, 10, 20, days];
-
-  return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="날짜별 평균 혈당 그래프">
-      {(max === min ? [max] : [max, min]).map((v) => (
-        <g key={v}>
-          <line className="grid dashed" x1={LEFT} x2={W - RIGHT} y1={y(v)} y2={y(v)} />
-          <text className="value" x={LEFT - 10} y={y(v) + 7} textAnchor="end" fontSize={20}>
-            {v}
-          </text>
-        </g>
-      ))}
-      <line className="grid" x1={LEFT} x2={W - RIGHT} y1={BASE} y2={BASE} />
-      {ticks.map((d) => (
-        <text key={d} className="axis" x={x(d)} y={H - 8} textAnchor="middle" fontSize={18}>
-          {d}일
-        </text>
-      ))}
-      <polyline className="line" points={daily.map((d) => `${x(d.day)},${y(d.value)}`).join(" ")} />
-      {daily.map((d) => (
-        <circle key={d.day} className="dot solid" cx={x(d.day)} cy={y(d.value)} r={4.5} />
-      ))}
-    </svg>
+    <section className="card">
+      <h2>전체 기록</h2>
+      <div className="sheet-scroll">
+        <table className="sheet">
+          <thead>
+            <tr>
+              <th>날짜</th>
+              {columns.map((slot) => (
+                <th key={slot}>{slot}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((day) => (
+              <tr key={day}>
+                <th>
+                  {day}일 <small>{weekday(day)}</small>
+                </th>
+                {columns.map((slot) => (
+                  <td key={slot}>
+                    {byDay
+                      .get(day)!
+                      .get(slot)
+                      ?.map((r, i) => (
+                        <div key={i}>
+                          <b>{r.value}</b>
+                          {r.insulin !== null && <small>인슐린 {r.insulin}</small>}
+                        </div>
+                      ))}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
